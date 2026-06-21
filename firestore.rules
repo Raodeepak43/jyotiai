@@ -1,0 +1,235 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string
+        && request.resource.data[field].size() >= minLen
+        && request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidCoordinate(value) {
+      return value is int || value is float;
+    }
+
+    function isValidBirthPlace(place) {
+      return place is map
+        && place.keys().hasOnly(['label', 'latitude', 'longitude'])
+        && place.label is string
+        && place.label.size() >= 2
+        && place.label.size() <= 200
+        && isValidCoordinate(place.latitude)
+        && isValidCoordinate(place.longitude)
+        && place.latitude >= -90
+        && place.latitude <= 90
+        && place.longitude >= -180
+        && place.longitude <= 180;
+    }
+
+    function isValidTimeOfBirth(time) {
+      return time is string
+        && time.size() >= 5
+        && time.size() <= 8
+        && time.matches('^\\d{2}:\\d{2}(:\\d{2})?$');
+    }
+
+    function isValidLanguage(language) {
+      return language is string && language in ['en', 'hi', 'pa'];
+    }
+
+    function isValidChartSummary(summary) {
+      return summary is map
+        && summary.keys().hasOnly([
+          'lagna',
+          'moonSign',
+          'birthPlace',
+          'status',
+          'sunSign',
+          'nakshatra',
+          'currentDasha',
+          'dashas',
+        ])
+        && summary.lagna is string
+        && summary.lagna.size() <= 50
+        && summary.moonSign is string
+        && summary.moonSign.size() <= 50
+        && summary.birthPlace is string
+        && summary.birthPlace.size() <= 200
+        && (!('status' in summary) || summary.status in ['ready', 'pending_engine'])
+        && (!('sunSign' in summary) || (summary.sunSign is string && summary.sunSign.size() <= 50))
+        && (!('nakshatra' in summary) || (summary.nakshatra is string && summary.nakshatra.size() <= 80))
+        && (!('currentDasha' in summary) || (summary.currentDasha is string && summary.currentDasha.size() <= 50))
+        && (!('dashas' in summary) || summary.dashas is list);
+    }
+
+    function userCoreFieldsPresent(data) {
+      return data.keys().hasAll([
+          'name',
+          'dateOfBirth',
+          'timeOfBirth',
+          'birthPlace',
+          'onboardingComplete',
+          'updatedAt',
+        ])
+        && validStringLength('name', 1, 100)
+        && validStringLength('dateOfBirth', 10, 10)
+        && data.dateOfBirth.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidTimeOfBirth(data.timeOfBirth)
+        && data.onboardingComplete is bool
+        && isValidBirthPlace(data.birthPlace)
+        && data.updatedAt is timestamp;
+    }
+
+    function userOptionalFieldsValid(data) {
+      return (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('language' in data) || isValidLanguage(data.language))
+        && (!('settings' in data) || (
+          data.settings is map
+          && (!('dailyReminder' in data.settings) || data.settings.dailyReminder is bool)
+          && (!('notificationsEnabled' in data.settings) || data.settings.notificationsEnabled is bool)
+          && (!('shareAnalytics' in data.settings) || data.settings.shareAnalytics is bool)
+        ))
+        && (!('subscriptionStatus' in data) || data.subscriptionStatus in ['free', 'premium', 'trial'])
+        && (!('questionsUsedToday' in data) || (data.questionsUsedToday is int && data.questionsUsedToday >= 0))
+        && (!('questionsDate' in data) || (data.questionsDate is string && data.questionsDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))
+        && (!('chartSummary' in data) || isValidChartSummary(data.chartSummary))
+        && (!('soulProfile' in data) || data.soulProfile is map)
+        && (!('lifeProfile' in data) || data.lifeProfile is map);
+    }
+
+    function createdAtUnchanged() {
+      return !('createdAt' in resource.data)
+        || request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function isValidFamilyChart(data) {
+      return data.keys().hasAll([
+          'label',
+          'name',
+          'dateOfBirth',
+          'timeOfBirth',
+          'birthPlace',
+          'updatedAt',
+        ])
+        && validStringLength('label', 1, 80)
+        && validStringLength('name', 1, 100)
+        && validStringLength('dateOfBirth', 10, 10)
+        && data.dateOfBirth.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidTimeOfBirth(data.timeOfBirth)
+        && isValidBirthPlace(data.birthPlace)
+        && data.updatedAt is timestamp
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('relation' in data) || (data.relation is string && data.relation.size() <= 50))
+        && (!('chartSummary' in data) || isValidChartSummary(data.chartSummary));
+    }
+
+    function isValidChatSession(data) {
+      return data.keys().hasAll(['agentId', 'updatedAt'])
+        && data.agentId is string
+        && data.agentId in ['meera', 'raghav', 'vikram', 'kaal', 'jyoti']
+        && data.updatedAt is timestamp
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && (!('lastMessagePreview' in data) || (data.lastMessagePreview is string && data.lastMessagePreview.size() <= 120))
+        && (!('messageCount' in data) || (data.messageCount is int && data.messageCount >= 0))
+        && (!('orchestrationState' in data) || data.orchestrationState is map);
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['role', 'content', 'agentId', 'createdAt'])
+        && data.role in ['user', 'assistant']
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 4000
+        && data.agentId is string
+        && data.agentId in ['meera', 'raghav', 'vikram', 'kaal', 'jyoti']
+        && data.createdAt is timestamp;
+    }
+
+    function validOnboardingBirthWrite(data) {
+      return data.keys().hasAll([
+          'name',
+          'dateOfBirth',
+          'timeOfBirth',
+          'birthPlace',
+          'onboardingComplete',
+          'updatedAt',
+        ])
+        && validStringLength('name', 1, 100)
+        && validStringLength('dateOfBirth', 10, 10)
+        && data.dateOfBirth.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidTimeOfBirth(data.timeOfBirth)
+        && isValidBirthPlace(data.birthPlace)
+        && data.onboardingComplete is bool
+        && data.updatedAt is timestamp
+        && (!('language' in data) || isValidLanguage(data.language))
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254));
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && validOnboardingBirthWrite(request.resource.data)
+        && userOptionalFieldsValid(request.resource.data)
+        && request.resource.data.createdAt is timestamp;
+
+      allow update: if isOwner(userId)
+        && createdAtUnchanged()
+        && (
+          validOnboardingBirthWrite(request.resource.data)
+          || (
+            userCoreFieldsPresent(request.resource.data)
+            && userOptionalFieldsValid(request.resource.data)
+          )
+        );
+
+      allow delete: if false;
+
+      match /familyCharts/{chartId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidFamilyChart(request.resource.data)
+          && request.resource.data.createdAt is timestamp;
+
+        allow update: if isOwner(userId)
+          && isValidFamilyChart(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+
+        allow delete: if isOwner(userId);
+      }
+
+      match /chatSessions/{sessionId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+          && isValidChatSession(request.resource.data)
+          && request.resource.data.createdAt is timestamp;
+
+        allow update: if isOwner(userId)
+          && isValidChatSession(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.agentId == resource.data.agentId;
+
+        allow delete: if isOwner(userId);
+
+        match /messages/{messageId} {
+          allow read: if isOwner(userId);
+          allow create: if isOwner(userId) && isValidChatMessage(request.resource.data);
+          allow update, delete: if false;
+        }
+      }
+    }
+  }
+}

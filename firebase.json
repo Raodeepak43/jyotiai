@@ -1,0 +1,26 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-south1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "JyotiAI",
+        "supportEmail": "deeepakraobusiness@gmail.com",
+        "authorizedRedirectUris": [
+          "http://localhost",
+          "https://jyotiai-app.firebaseapp.com"
+        ]
+      }
+    },
+    "authorizedDomains": [
+      "localhost",
+      "jyotiai-app.firebaseapp.com",
+      "jyotiai-app.web.app"
+    ]
+  }
+}
